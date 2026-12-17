@@ -1,57 +1,218 @@
-from rich.console import Console  
-console=Console()
-questions={
-            "TECHNOLEGY":[("whats the best CMS",["A:wordpress","B:Joomla","D:yasna"],"A")],
-            "LANGUAGES":[("whats the best programing language",["A:hyml","B:css","D:java"],"B")],
-            "TEACHER":[("whats the best profesor in radin?",["A:yadolahi","B:ghorbani","D:yadolahi2"],"A")]
-            }
-def categories():
-    for category in questions.keys():
-         print(category)
-  
-    while True:
-        user_choice=input("choose your categories").upper()
-        if  user_choice in questions:
-            return user_choice
+
+from rich.console import Console
+from engine import Match, ROUNDS, TIME_LIMIT
+from storage import QuestionBank, ScoreBoard
+from log_text import setup_logging, logger
+import time
+import json
+
+
+setup_logging()
+console = Console()
+
+
+def hand_over(player):
+    console.clear()
+    console.print(f"\n[bold magenta]نوبت {player} است[/bold magenta]")
+    console.print("بازیکن قبلی لطفا نگاه نکند")
+    input("\nوقتی آماده‌ای Enter را بزن: ")
+
+
+def ask(player, question, round_no):
+    console.clear()
+    console.print(f"[bold cyan]راند {round_no} از {ROUNDS}[/bold cyan]")
+    console.print(f"\n[bold yellow]نوبت {player}[/bold yellow] - {TIME_LIMIT}")
+    console.print(f"\n{question.text}")
+
+    for letter, option in zip("ABCD", question.options):
+        console.print(f"[bold]{letter})[/bold] {option}")
+
+    start = time.time()
+    choice = input("\nجواب تو (A-D): ")
+    elapsed = time.time() - start
+
+    return choice, elapsed
+
+
+def show_round_result(match, results, question):
+    """نمایش نتیجه راند و تابلوی امتیاز"""
+
+    console.clear()
+    console.print(f"[bold]نتیجه راند {match.round}[/bold]")
+
+    console.print(
+        f"\nجواب درست: [bold green]"
+        f"{question.correct}) {question.correct_text()}"
+        f"[/bold green]\n"
+    )
+
+    for player in match.players:
+        result = results[player]
+        choice, elapsed = match.answer_of(player)
+
+        if result.status == "correct":
+            mark = "[bold green]درست[/bold green]"
+
+        elif result.status == "too_late":
+            mark = "[bold red]دیر شد[/bold red]"
+
         else:
-            print( "Invalid category" )
-def show_menu():
-    user_input:str=input("do you want to start?").strip().lower()
-    if user_input=="yes":
-        return True
-    elif user_input == "no":
-        console.print("Exiting the quiz.Goobye!",style="yellow on black")
-        exit()
+            mark = "[bold red]غلط[/bold red]"
+
+        console.print(
+            f"{player}: {choice.strip().upper()} {mark}"
+            f" ({elapsed:.1f} ثانیه) -> [bold]+{result.points}[/bold]"
+        )
+
+    console.print("\n[bold cyan]تابلوی امتیاز:[/bold cyan]")
+
+    for player in match.players:
+        console.print(
+            f"{player}: [bold]{match.score_of(player)}[/bold]"
+        )
+
+    input("\nEnter برای راند بعد...")
+
+
+def show_leaderboard(board: ScoreBoard):
+    """نمایش رده‌بندی همه مسابقه‌ها"""
+
+    console.print("\n[bold cyan]🏅 رده‌بندی کل[/bold cyan]")
+
+    if board.is_empty():
+        console.print("هنوز هیچ مسابقه‌ای ثبت نشده.")
+        return
+
+    for rank, (name, stat) in enumerate(board.top(5), start=1):
+        console.print(
+            f"{rank}) [bold]{name}[/bold] — "
+            f"{stat['wins']} برد، {stat['points']} امتیاز"
+        )
+
+
+def show_fainal(match):
+    """نمایش نتیجه نهایی بازی"""
+
+    console.clear()
+
+    winner = match.winner()
+
+    if winner is None:
+        console.print(
+            "\n[bold yellow]مساوی شد! هیچ‌کس نباخت.[/bold yellow]"
+        )
+
     else:
-        console.print("Invalid input",style="red on. white")
-def play_quiz():
-    selected_category=categories()
-    score=0
-    BUNES=20
-    PENALTY=3
-    user_corrects=0 
-    for qus,opts,ans in questions[selected_category]:
-                    print(qus)
-                    for opt in opts:
-                        console.print(opt,style="magenta on black")
-                    user_answer: str =input("your choice:").strip().upper()
-                    if user_answer == ans:
-                        console.print("Correct!",style="blue on lightblueرخ")
-                        score+=BUNES
-                        user_corrects+=1
-                    else:
-                        console.print("Incorrect",style="Red on white")
-                        score-=PENALTY
-    return score,user_corrects,selected_category
-def show_result(score,user_corrects,selected_category):
-     console.print(f"youe fainal score is:{score}",style="orenge on yellow")
-     console.print(f"your answerd{user_corrects}",style="pink on blue")
-     console.print(f"percentage:{user_corrects/len(questions[selected_category])*100}",style="black on. white")         
+        console.print(f"\n[bold yellow]برنده: {winner}[/bold yellow]")
 
-while True:
-     
-     if show_menu():
-          break
+    console.print("\n[bold cyan]امتیاز نهایی:[/bold cyan]")
 
-score, user_corrects ,selected_category= play_quiz()
-show_result(score, user_corrects,selected_category)
+    for player in match.players:
+        console.print(
+            f"{player}: [bold]{match.score_of(player)}[/bold]"
+        )
+
+
+def main():
+
+    try:
+        # ساخت بانک سؤال و جدول امتیازات
+        question_bank = QuestionBank()
+        board = ScoreBoard()
+
+        logger.info("Quiz Battle application started")
+
+        console.print("[bold cyan]Quiz Battle[/bold cyan]\n")
+
+        console.print(
+            f"[dim]بانک سؤال: {question_bank.count()} سؤال[/dim]\n"
+        )
+
+        show_leaderboard(board)
+
+        console.print()
+
+        name1 = input("نام بازیکن اول: ").strip()
+        name2 = input("نام بازیکن دوم: ").strip()
+
+        match = Match(
+            name1,
+            name2,
+            question_bank.pick(ROUNDS)
+        )
+
+        logger.info("Match started: %s vs %s", name1, name2)
+
+        # اجرای راندهای بازی
+        while not match.is_over():
+
+            question = match.start_round()
+
+            for index, player in enumerate(match.players):
+
+                if index == 1:
+                    hand_over(player)
+
+                choice, elapsed = ask(
+                    player,
+                    question,
+                    match.round
+                )
+
+                match.submit(player, choice, elapsed)
+
+            result = match.resolve_round()
+
+            show_round_result(match, result, question)
+
+        # نمایش نتیجه نهایی
+        show_fainal(match)
+
+        # ذخیره نتیجه مسابقه
+        board.record(
+            match.winner(),
+            match.players[0],
+            match.score_of(match.players[0]),
+            match.players[1],
+            match.score_of(match.players[1])
+        )
+
+        show_leaderboard(board)
+
+        logger.info("Match finished successfully")
+
+   
+    except json.JSONDecodeError:
+        logger.exception("Invalid JSON file")
+
+        console.print(
+            "[bold red]خطا: محتوای فایل JSON نامعتبر است![/bold red]"
+        )
+
+    except PermissionError:
+        logger.exception("File permission error")
+
+        console.print(
+            "[bold red]خطا: اجازه دسترسی به فایل وجود ندارد![/bold red]"
+        )
+
+    except KeyboardInterrupt:
+        logger.warning("Game interrupted by user")
+
+        console.print(
+            "\n[yellow]بازی توسط کاربر متوقف شد.[/yellow]"
+        )
+
+    except Exception:
+        logger.exception("Unexpected error occurred")
+
+        console.print(
+            "[bold red]خطای غیرمنتظره‌ای رخ داد![/bold red]"
+        )
+
+    finally:
+        logger.info("Quiz Battle application ended")
+
+
+if __name__ == "__main__":
+    main()

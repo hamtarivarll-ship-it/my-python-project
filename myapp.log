@@ -1,0 +1,4 @@
+INFO:__main__:started
+INFO:__main__:Doing something
+INFO:__main__:Finished
+2026-12-17 16:44:29,234 | INFO | log_text | Quiz Battle application started

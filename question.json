@@ -1,0 +1,16 @@
+[
+    {"text":"whats the best programing language",
+    "option":["A:wordpress","B:Joomla","D:yasna"],
+    "correct":"A"
+},
+{
+"text":"whats the best programing language",
+"option":["A:hyml","B:css","D:java"],
+"correct":"B"
+},
+{
+"text":"whats the best profesor in radin?",
+"option":["A:yadolahi","B:ghorbani","D:yadolahi2"],
+"correct":"B"
+}
+]
